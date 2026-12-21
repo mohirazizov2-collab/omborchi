@@ -28,6 +28,7 @@ import { collection, doc, setDoc, deleteDoc } from "firebase/firestore";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { tenantCollection, tenantDoc } from "@/lib/tenancy";
+import { excelSafe } from "@/lib/excel-safe";
  
 type SortField = "name" | "sku" | "stock" | "salePrice";
 type SortDir = "asc" | "desc";
@@ -130,14 +131,14 @@ export default function ProductsPage() {
       const XLSXModule = await import("xlsx");
       const XLSX = (XLSXModule as any).default || XLSXModule;
       const ws = XLSX.utils.json_to_sheet(
-        filteredProducts.map((p) => ({
+        excelSafe(filteredProducts.map((p) => ({
           "Kod": p.sku,
           "Nomi": p.name,
           "Birlik": p.unit,
           "Zaxira": p.stock,
           "Narx": p.salePrice,
           "Guruh": categories?.find((c) => c.id === p.categoryId)?.name || "—",
-        }))
+        })))
       );
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Katalog");

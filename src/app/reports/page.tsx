@@ -25,6 +25,7 @@ import {
   startOfWeek, startOfMonth, startOfQuarter, startOfYear,
   isWithinInterval, subMonths, format, differenceInDays,
 } from "date-fns";
+import { excelSafe } from "@/lib/excel-safe";
 
 // ─── Tiplar ───────────────────────────────────────────────────────
 
@@ -413,7 +414,7 @@ export default function ReportsPage() {
         ["Brutto marja (%)",   financials.grossMargin.toFixed(2) + "%", "", ""],
         ["Prognoz (davr oxirigacha)", financials.projectedRevenue, "", ""],
       ];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(finData), "Moliya");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(excelSafe(finData)), "Moliya");
 
       // 2. Mahsulotlar
       const prodData = [
@@ -424,11 +425,11 @@ export default function ReportsPage() {
           p.totalRevenue, p.riskLevel,
         ]),
       ];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(prodData), "Mahsulotlar");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(excelSafe(prodData)), "Mahsulotlar");
 
       // 3. Ogohlantirishlar
       const alertData = [["Turi", "Xabar"], ...alerts.map(a => [a.type, a.message])];
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(alertData), "Ogohlantirishlar");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(excelSafe(alertData)), "Ogohlantirishlar");
 
       XLSX.writeFile(wb, `Hisobot_${period}_${format(new Date(), "yyyy-MM-dd")}.xlsx`);
       toast({ title: "Excel muvaffaqiyatli yuklandi ✓" });

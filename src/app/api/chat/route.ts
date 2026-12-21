@@ -14,12 +14,38 @@ const ChatRequestSchema = z.object({
   ).max(40).optional(),
 });
 
+// Har bir foydalanuvchi uchun daqiqasiga ko'pi bilan 20 ta AI so'rov.
+// Serverless instansiya darajasida ishlaydi (best-effort), AI hisobini suiiste'moldan himoya qiladi.
+const RATE_LIMIT = 20;
+const RATE_WINDOW_MS = 60_000;
+const requestLog = new Map<string, number[]>();
+
+function isRateLimited(uid: string) {
+  const now = Date.now();
+  const recent = (requestLog.get(uid) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT) {
+    requestLog.set(uid, recent);
+    return true;
+  }
+  recent.push(now);
+  requestLog.set(uid, recent);
+  if (requestLog.size > 5000) requestLog.clear();
+  return false;
+}
+
 export async function POST(req: Request) {
   let member: Awaited<ReturnType<typeof requireActiveMember>>;
   try {
     member = await requireActiveMember(req);
   } catch (error) {
     return apiErrorResponse(error);
+  }
+
+  if (isRateLimited(member.uid)) {
+    return Response.json(
+      { error: "Juda ko'p so'rov. Bir daqiqadan so'ng qayta urinib ko'ring." },
+      { status: 429, headers: { "Retry-After": "60" } }
+    );
   }
 
   let body: unknown;

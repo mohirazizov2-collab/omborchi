@@ -121,7 +121,6 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
           const userRef = authenticatedCompanyId
             ? doc(firestore, "companies", authenticatedCompanyId, "users", firebaseUser.uid)
             : doc(firestore, "users", firebaseUser.uid);
-          const adminRef = doc(firestore, "rolesAdmin", firebaseUser.uid);
 
           unsubscribeUser = onSnapshot(userRef, (uDoc) => {
             if (!uDoc.exists()) {
@@ -205,11 +204,9 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
                   setUserAuthState(prev => ({ ...prev, userError: error }));
                 }
               );
-            } else if (!authenticatedCompanyId && !unsubscribeAdmin) {
-              unsubscribeAdmin = onSnapshot(adminRef, (aDoc) => {
-                if (aDoc.exists()) setUserAuthState(prev => ({ ...prev, role: "Super Admin" }));
-              });
             }
+            // Super Admin faqat PERMANENT_SUPER_ADMIN email orqali aniqlanadi
+            // (Firestore rules va server bilan bir xil). Boshqa yo'l yo'q.
           }, (error) => {
             setUserAuthState(prev => ({
               ...prev,

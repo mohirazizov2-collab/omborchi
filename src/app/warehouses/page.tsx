@@ -47,6 +47,7 @@ import { FirestorePermissionError } from "@/firebase/errors";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import * as XLSX from "xlsx";
+import { excelSafe } from "@/lib/excel-safe";
  
 // iiko warehouse types
 const WAREHOUSE_TYPES = [
@@ -238,7 +239,7 @@ export default function WarehousesPage() {
         "",
       ]);
  
-      const ws1 = XLSX.utils.aoa_to_sheet(summaryData);
+      const ws1 = XLSX.utils.aoa_to_sheet(excelSafe(summaryData));
       ws1["!cols"] = [
         { wch: 4 }, { wch: 28 }, { wch: 18 }, { wch: 20 }, { wch: 22 },
         { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 22 }, { wch: 12 },
@@ -299,7 +300,7 @@ export default function WarehousesPage() {
           ]);
         }
  
-        const ws = XLSX.utils.aoa_to_sheet(sheetData);
+        const ws = XLSX.utils.aoa_to_sheet(excelSafe(sheetData));
         ws["!cols"] = [
           { wch: 4 }, { wch: 14 }, { wch: 36 }, { wch: 10 },
           { wch: 10 }, { wch: 16 }, { wch: 22 }, { wch: 12 },
@@ -357,7 +358,7 @@ export default function WarehousesPage() {
         alertData.push([`Jami ${alertIdx - 1} ta mahsulot diqqat talab qiladi`]);
       }
  
-      const ws3 = XLSX.utils.aoa_to_sheet(alertData);
+      const ws3 = XLSX.utils.aoa_to_sheet(excelSafe(alertData));
       ws3["!cols"] = [
         { wch: 4 }, { wch: 14 }, { wch: 36 }, { wch: 22 },
         { wch: 10 }, { wch: 10 }, { wch: 12 },

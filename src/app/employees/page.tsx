@@ -324,6 +324,10 @@ export default function StaffManagementPage() {
       toast({ title: "Xatolik", description: "Login va parol majburiy!", variant: "destructive" });
       return;
     }
+    if (!editingId && password.length < 8) {
+      toast({ title: "Xatolik", description: "Parol kamida 8 ta belgidan iborat bo'lishi kerak!", variant: "destructive" });
+      return;
+    }
     if (!editingId && companyId && !/^[a-z0-9][a-z0-9._-]{2,39}$/i.test(formData.email.trim())) {
       toast({ title: "Xatolik", description: "Login 3–40 belgidan iborat bo‘lsin; harf, raqam, . _ - belgilaridan foydalaning.", variant: "destructive" });
       return;
@@ -406,7 +410,7 @@ export default function StaffManagementPage() {
         err?.code === "auth/email-already-in-use"
           ? "Bu email allaqachon ishlatilmoqda"
           : err?.code === "auth/weak-password"
-          ? "Parol kamida 6 ta belgidan iborat bo'lishi kerak"
+          ? "Parol kamida 8 ta belgidan iborat bo'lishi kerak"
           : err?.code === "auth/invalid-email"
           ? "Email formati noto'g'ri"
           : err?.code === "permission-denied"

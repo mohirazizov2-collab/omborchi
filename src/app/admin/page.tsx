@@ -117,8 +117,8 @@ export default function AdminPage() {
       setError("Korxona ID va login uzunligi birgalikda 59 belgidan oshmasin.");
       return;
     }
-    if (password.length < 6) {
-      setError("Parol kamida 6 ta belgidan iborat bo‘lishi kerak.");
+    if (password.length < 8) {
+      setError("Parol kamida 8 ta belgidan iborat bo‘lishi kerak.");
       return;
     }
 
@@ -253,7 +253,7 @@ export default function AdminPage() {
               <div className="space-y-2"><Label htmlFor="companyName">Korxona nomi</Label><Input id="companyName" value={companyName} onChange={(e) => setCompanyName(e.target.value)} required /></div>
               <div className="space-y-2"><Label htmlFor="companyId">Korxona ID</Label><Input id="companyId" value={companyId} onChange={(e) => setCompanyId(e.target.value)} pattern="[a-zA-Z0-9][a-zA-Z0-9-]{2,39}" required /></div>
               <div className="space-y-2"><Label htmlFor="username">Admin login</Label><Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" required /></div>
-              <div className="space-y-2"><Label htmlFor="password">Boshlang‘ich parol</Label><Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete="new-password" required /></div>
+              <div className="space-y-2"><Label htmlFor="password">Boshlang‘ich parol</Label><Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete="new-password" required /></div>
               <div className="space-y-2"><Label htmlFor="subscriptionType">Boshlang‘ich obuna</Label><select id="subscriptionType" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={subscriptionType} onChange={(e) => setSubscriptionType(e.target.value as "trial" | "paid")}><option value="trial">1 oy sinov</option><option value="paid">1 oy obuna</option></select></div>
               <div className="flex items-end"><Button type="submit" disabled={saving} className="w-full">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />} Korxona yaratish</Button></div>
             </form>

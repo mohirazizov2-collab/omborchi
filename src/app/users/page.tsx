@@ -157,8 +157,8 @@ function AddUserModal({ onClose, onSaved, db }: {
       toast({ variant: "destructive", title: "Xato", description: "Email formatini to'g'ri kiriting" });
       return;
     }
-    if (form.password.length < 6) {
-      toast({ variant: "destructive", title: "Xato", description: "Parol kamida 6 ta belgi bo'lsin!" });
+    if (form.password.length < 8) {
+      toast({ variant: "destructive", title: "Xato", description: "Parol kamida 8 ta belgi bo'lsin!" });
       return;
     }
     const adminPassword = prompt("Admin parolini kiriting (sessiyani saqlash uchun):");

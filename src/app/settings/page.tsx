@@ -45,6 +45,9 @@ import {
 import * as XLSX from "xlsx";
 import { tenantCollection, tenantDoc } from "@/lib/tenancy";
 
+const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 450; // Firestore writeBatch limiti 500
+
 // ─── O'LCHOV BIRLIKLARI ───────────────────────────────────────────────────────
 const UNIT_OPTIONS = [
   "dona", "kg", "gramm", "litr",
@@ -125,6 +128,10 @@ export default function SettingsPage() {
 
   const readFile = (file: File) => {
     setImportDone(false);
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name) || file.size > MAX_IMPORT_BYTES) {
+      toast({ variant: "destructive", title: "Xatolik", description: "Faqat 5 MB gacha bo'lgan .xlsx, .xls yoki .csv fayl yuklang." });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
@@ -133,6 +140,10 @@ export default function SettingsPage() {
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];
         const data = XLSX.utils.sheet_to_json(sheet);
+        if (data.length > MAX_IMPORT_ROWS) {
+          toast({ variant: "destructive", title: "Xatolik", description: `Bir martada ko'pi bilan ${MAX_IMPORT_ROWS} ta qator import qilinadi.` });
+          return;
+        }
         const hdrs = data.length > 0 ? Object.keys(data[0] as object) : [];
         setExcelData(data);
         setHeaders(hdrs);

@@ -133,6 +133,15 @@ service cloud.firestore {
         ));
     }
 
+    function canWriteStockMovements(companyId) {
+      return hasModulePermission(companyId, 'stockIn')
+        || hasModulePermission(companyId, 'stockOut')
+        || hasModulePermission(companyId, 'sales')
+        || hasModulePermission(companyId, 'transfers')
+        || hasModulePermission(companyId, 'production')
+        || hasModulePermission(companyId, 'inventoryAudit');
+    }
+
     function companyRole(companyId) {
       return get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data.role;
     }
@@ -209,7 +218,7 @@ service cloud.firestore {
             || (collectionName in ['sales', 'cash'] && (isCompanyAdmin(companyId) || isCompanyCashier(companyId) || isCompanySeller(companyId)))
             || (collectionName in ['stock-out', 'stock-in', 'transfers', 'production', 'inventory']
               && (isCompanyAdmin(companyId) || isCompanyWarehouseWorker(companyId)))
-            || (collectionName == 'stockMovements')
+            || (collectionName == 'stockMovements' && canWriteStockMovements(companyId))
             || (collectionName in ['warehouses', 'categories', 'recipes', 'employees', 'staff', 'reports', 'settings', 'counters', 'profile']
               && isCompanyAdmin(companyId))
             || (collectionName == 'expenses' && (isCompanyAdmin(companyId) || isCompanySeller(companyId)))
@@ -228,7 +237,7 @@ service cloud.firestore {
             && request.resource.data.role != 'Super Admin'
             && (isCompanyAdmin(companyId)
               || (request.auth.uid == documentId
-                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'companyId', 'permissions', 'status']))))
+                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'companyId', 'permissions', 'status', 'assignedWarehouseId', 'uid', 'id', 'email', 'username', 'hasLogin']))))
           || (collectionName in ['warehouses', 'categories', 'recipes', 'employees', 'staff', 'reports', 'settings', 'cash', 'counters', 'profile']
             && isCompanyAdmin(companyId))
           || (collectionName == 'products'
@@ -237,7 +246,7 @@ service cloud.firestore {
             && (isCompanyAdmin(companyId) || isCompanySeller(companyId) || isCompanyCashier(companyId)))
           || (collectionName in ['stock-out', 'stock-in', 'transfers', 'production', 'inventory']
             && (isCompanyAdmin(companyId) || isCompanyWarehouseWorker(companyId)))
-          || (collectionName == 'stockMovements')
+          || (collectionName == 'stockMovements' && canWriteStockMovements(companyId))
           || (collectionName == 'expenses' && isCompanyAdmin(companyId))
           || (collectionName in ['auditLogs', 'inventory-audit']
             && (isCompanyAdmin(companyId) || isCompanyWarehouseWorker(companyId)))
@@ -266,7 +275,7 @@ service cloud.firestore {
       allow create: if isSuperAdmin();
       allow update: if isSuperAdmin()
         || (hasAuth() && request.auth.uid == userId
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'permissions', 'companyId', 'status']));
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'companyId', 'permissions', 'status', 'assignedWarehouseId', 'uid', 'id', 'email', 'username', 'hasLogin']));
       allow delete: if isSuperAdmin();
     }
 
