@@ -593,17 +593,41 @@ export default function StockOutPage() {
     const itemErrors: Record<string, string> = {};
     if (!warehouseId) errors.push("Omborni tanlang.");
     if (!recipient.trim()) errors.push("Mijoz nomini kiriting.");
+
+    // Mahsulot bo'yicha mavjud qoldiq (edit rejimida eski miqdor qaytariladi)
+    const availableByProduct: Record<string, number> = {};
+    const getAvailable = (pId: string) => {
+      if (!(pId in availableByProduct)) {
+        let stock = getStockForProduct(pId);
+        if (isEditMode) {
+          stock += originalItems
+            .filter(o => o.productId === pId)
+            .reduce((sum, o) => sum + (o.inUnit || 0), 0);
+        }
+        availableByProduct[pId] = stock;
+      }
+      return availableByProduct[pId];
+    };
+
+    // Bir xil mahsulot bir necha qatorda bo'lsa, miqdorlar yig'indisi tekshiriladi
+    const requestedByProduct: Record<string, number> = {};
+    items.forEach(item => {
+      if (item.productId && item.inUnit > 0) {
+        requestedByProduct[item.productId] =
+          (requestedByProduct[item.productId] || 0) + item.inUnit;
+      }
+    });
+
     items.forEach(item => {
       if (!item.productId) {
         itemErrors[item.id] = "Mahsulot tanlanmagan";
+      } else if (item.inUnit <= 0) {
+        itemErrors[item.id] = "Miqdor noto'g'ri";
       } else {
-        let stock = getStockForProduct(item.productId);
-        if (isEditMode) {
-          const orig = originalItems.find(o => o.productId === item.productId);
-          if (orig) stock += orig.inUnit;
+        const available = getAvailable(item.productId);
+        if ((requestedByProduct[item.productId] || 0) > available) {
+          itemErrors[item.id] = `Zaxira yetarli emas (Mavjud: ${available})`;
         }
-        if (item.inUnit <= 0) itemErrors[item.id] = "Miqdor noto'g'ri";
-        else if (item.inUnit > stock) itemErrors[item.id] = `Zaxira yetarli emas (Mavjud: ${stock})`;
       }
     });
     return { isValid: errors.length === 0 && Object.keys(itemErrors).length === 0, errors, itemErrors };

@@ -102,10 +102,29 @@ export default function DashboardPage() {
       .filter(m => m.movementType === "StockOut" && isWithinInterval(parseDate(m.movementDate), thisMonth))
       .reduce((acc, m) => acc + (m.totalPrice ?? Math.abs(m.quantityChange || 0) * (m.unitPrice || 0)), 0);
 
-    // ✅ 3. Tovar tannarxi (COGS) — kirim nakladnoylari yig'indisi
+    // ✅ 3. Tovar tannarxi (COGS) — SOTILGAN tovarlar tannarxi (o'rtacha tannarx usuli)
+    // Har bir mahsulotning o'rtacha kirim tannarxi (butun kirim tarixi bo'yicha, og'irlashtirilgan)
+    const costByProduct: Record<string, { qty: number; total: number }> = {};
+    movements
+      .filter(m => m.movementType === "StockIn")
+      .forEach(m => {
+        const pid = m.productId;
+        if (!pid) return;
+        const q = Math.abs(m.quantityChange || 0);
+        if (q <= 0) return;
+        const total = m.totalPrice ?? q * (m.unitPrice || 0);
+        if (!costByProduct[pid]) costByProduct[pid] = { qty: 0, total: 0 };
+        costByProduct[pid].qty += q;
+        costByProduct[pid].total += total;
+      });
+    const avgCost = (pid?: string) => {
+      const c = pid ? costByProduct[pid] : undefined;
+      return c && c.qty > 0 ? c.total / c.qty : 0;
+    };
+    // COGS = shu oyda chiqarilgan (sotilgan) tovarlar miqdori × o'rtacha tannarx
     const monthlyCOGS = movements
-      .filter(m => m.movementType === "StockIn" && isWithinInterval(parseDate(m.movementDate), thisMonth))
-      .reduce((acc, m) => acc + (m.totalPrice ?? (m.quantityChange || 0) * (m.unitPrice || 0)), 0);
+      .filter(m => m.movementType === "StockOut" && isWithinInterval(parseDate(m.movementDate), thisMonth))
+      .reduce((acc, m) => acc + Math.abs(m.quantityChange || 0) * avgCost(m.productId), 0);
 
     // ✅ 4. Moliya bo'limidagi harajatlar (expenses collection)
     const monthlyExpenses = (expenses || [])
