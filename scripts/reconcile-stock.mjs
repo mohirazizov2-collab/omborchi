@@ -22,6 +22,7 @@
  * Firebase ochiq (public) sozlamalari .env.local dan o'qiladi.
  */
 
+import readline from "node:readline";
 import { initializeApp } from "firebase/app";
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import {
@@ -32,6 +33,57 @@ import {
 } from "firebase/firestore";
 
 const APPLY = process.argv.includes("--apply");
+
+// Ko'rinadigan savol (email uchun)
+function ask(query) {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(query, (a) => { rl.close(); resolve(a.trim()); });
+  });
+}
+
+// Yashirin savol — parolni yozganda `*` ko'rsatadi
+function askHidden(query) {
+  return new Promise((resolve) => {
+    process.stdout.write(query);
+    const stdin = process.stdin;
+    stdin.setRawMode?.(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+    let input = "";
+    const onData = (ch) => {
+      if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+        stdin.setRawMode?.(false);
+        stdin.pause();
+        stdin.removeListener("data", onData);
+        process.stdout.write("\n");
+        resolve(input);
+      } else if (ch === "\u0003") {
+        process.stdout.write("\n");
+        process.exit(1);
+      } else if (ch === "\u007f" || ch === "\b") {
+        if (input.length) { input = input.slice(0, -1); process.stdout.write("\b \b"); }
+      } else {
+        input += ch;
+        process.stdout.write("*");
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+async function getCredentials() {
+  let email = process.env.FB_EMAIL;
+  let password = process.env.FB_PASSWORD;
+  if (!email) {
+    const ans = await ask("Email [f2472839@gmail.com]: ");
+    email = ans || "f2472839@gmail.com";
+  }
+  if (!password) {
+    password = await askHidden("Parol: ");
+  }
+  return { email, password };
+}
 
 // Dastur ishlatadigan to'g'ri client config (src/firebase/config.ts bilan bir xil).
 // Bu qiymatlar maxfiy emas — ular saytning JS to'plamida ham ochiq.
@@ -44,14 +96,6 @@ const firebaseConfig = {
   storageBucket: "studio-4209846898-d5885.appspot.com",
   messagingSenderId: "619088904904",
 };
-
-const email = process.env.FB_EMAIL;
-const password = process.env.FB_PASSWORD;
-
-if (!email || !password) {
-  console.error("❌ FB_EMAIL va FB_PASSWORD env o'zgaruvchilari kerak (super admin login).");
-  process.exit(1);
-}
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -109,6 +153,7 @@ async function reconcileScope(label, productsRef, inventoryRef) {
 }
 
 (async () => {
+  const { email, password } = await getCredentials();
   await signInWithEmailAndPassword(auth, email, password);
   console.log(
     `🔐 Kirildi: ${email}\n` +
