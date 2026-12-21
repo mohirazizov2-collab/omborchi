@@ -664,71 +664,110 @@ export default function StockOutPage() {
   const handleUpdateInvoice = async () => {
     try {
       const currentUserName = user?.displayName || user?.email || "Noma'lum";
-      const movRef = tenantCollection(db, companyId, "stockMovements");
- 
-      const oldQ = query(movRef, where("orderNumber", "==", editDocId), where("movementType", "==", "StockOut"));
+      const warehouseName = warehouses.find(w => w.id === warehouseId)?.name || "Noma'lum";
+      const nowIso = new Date().toISOString();
+      const movCol = tenantCollection(db, companyId, "stockMovements");
+      const invoiceItems: any[] = [];
+
+      // Eski harakatlar transaksiyadan TASHQARIDA o'qiladi (query tranzaksiyada ishlamaydi)
+      const oldQ = query(movCol, where("orderNumber", "==", editDocId), where("movementType", "==", "StockOut"));
       const oldSnap = await getDocs(oldQ);
- 
+      const returnedByProduct: Record<string, number> = {};
+      const oldDocRefs: any[] = [];
       for (const oldDoc of oldSnap.docs) {
         const oldData = oldDoc.data();
-        const oldQty = Math.abs(oldData.quantityChange || 0);
-        const oldProductId = oldData.productId;
- 
-        const invId = `${warehouseId}_${oldProductId}`;
-        const invRef = tenantDoc(db, companyId, "inventory", invId);
-        const invSnap = await getDoc(invRef);
-        if (invSnap.exists()) {
-          updateDocumentNonBlocking(invRef, { stock: (invSnap.data().stock || 0) + oldQty, updatedAt: new Date().toISOString() });
-        }
-        const oldProduct = products.find(p => p.id === oldProductId);
-        if (oldProduct) {
-          updateDocumentNonBlocking(tenantDoc(db, companyId, "products", oldProductId), { stock: (oldProduct.stock || 0) + oldQty, updatedAt: new Date().toISOString() });
-        }
-        updateDocumentNonBlocking(oldDoc.ref, { _deleted: true, deletedAt: new Date().toISOString() });
+        if (oldData._deleted) continue;
+        const pid = oldData.productId;
+        if (pid) returnedByProduct[pid] = (returnedByProduct[pid] || 0) + Math.abs(oldData.quantityChange || 0);
+        oldDocRefs.push(oldDoc.ref);
       }
- 
-      const invoiceItems: any[] = [];
+
+      const reqByProduct: Record<string, number> = {};
       for (const item of items) {
-        const product = products.find(p => p.id === item.productId);
-        const { inUnit } = item;
-        const invId = `${warehouseId}_${item.productId}`;
-        const invRef = tenantDoc(db, companyId, "inventory", invId);
-        const calc = getRowCalc(item);
- 
-        invoiceItems.push({
-          name: product?.name || "Noma'lum", sku: product?.sku || "",
-          quantity: inUnit, price: item.price, discount: item.discount,
-          vatRate: item.vatRate, vatAmount: calc.vatAmt,
-          total: calc.afterDiscount, unit: product?.unit || "шт",
-          costPerUnit: calc.costPerUnit, costTotal: calc.costTotal,
-        });
- 
-        addDocumentNonBlocking(movRef, {
-          productId: item.productId, productName: product?.name || "Noma'lum",
-          warehouseId, warehouseName: warehouses.find(w => w.id === warehouseId)?.name || "Noma'lum",
-          quantityChange: -inUnit, movementType: "StockOut",
-          movementDate: orderDate || new Date().toISOString(),
-          responsibleUserId: user?.uid, responsibleUserName: currentUserName,
-          orderNumber: editDocId, recipient, buyerType, concept,
-          revenueAccount, expenseAccount, outgoingType,
-          outgoingTypeLabel: outgoingType === "sale" ? "Sotuv" : "Xarajat",
-          saleId: editDocId, unitPrice: item.price, discount: item.discount,
-          vatRate: item.vatRate, totalPrice: calc.afterDiscount,
-          unit: product?.unit || "шт",
-          editedAt: new Date().toISOString(), editedBy: currentUserName,
-        });
- 
-        if (product) {
-          updateDocumentNonBlocking(tenantDoc(db, companyId, "products", item.productId), { stock: (product.stock || 0) - inUnit, updatedAt: new Date().toISOString() });
-        }
-        const invSnap = await getDoc(invRef);
-        if (invSnap.exists()) {
-          updateDocumentNonBlocking(invRef, { stock: (invSnap.data().stock || 0) - inUnit, updatedAt: new Date().toISOString() });
-        } else {
-          await setDoc(invRef, { id: invId, warehouseId, productId: item.productId, stock: -inUnit, updatedAt: new Date().toISOString() });
-        }
+        if (!item.productId) continue;
+        reqByProduct[item.productId] = (reqByProduct[item.productId] || 0) + (item.inUnit || 0);
       }
- 
+      const productIds = Array.from(new Set([...Object.keys(returnedByProduct), ...Object.keys(reqByProduct)]));
+
+      await runTransaction(db, async (tx) => {
+        // Barcha o'qishlar yozishdan OLDIN
+        const invRef: Record<string, any> = {};
+        const invStock: Record<string, number> = {};
+        const invExists: Record<string, boolean> = {};
+        const prodRef: Record<string, any> = {};
+        const prodStock: Record<string, number> = {};
+        const prodExists: Record<string, boolean> = {};
+        for (const pid of productIds) {
+          const iRef = tenantDoc(db, companyId, "inventory", `${warehouseId}_${pid}`);
+          const iSnap = await tx.get(iRef);
+          invRef[pid] = iRef;
+          invExists[pid] = iSnap.exists();
+          invStock[pid] = iSnap.exists() ? (iSnap.data().stock || 0) : 0;
+          const pRef = tenantDoc(db, companyId, "products", pid);
+          const pSnap = await tx.get(pRef);
+          prodRef[pid] = pRef;
+          prodExists[pid] = pSnap.exists();
+          prodStock[pid] = pSnap.exists() ? (pSnap.data().stock || 0) : 0;
+        }
+
+        // Tekshiruv: joriy qoldiq + eski qaytarilgan >= yangi so'ralgan
+        for (const pid of productIds) {
+          const available = invStock[pid] + (returnedByProduct[pid] || 0);
+          if ((reqByProduct[pid] || 0) > available) {
+            const nm = products.find(p => p.id === pid)?.name || pid;
+            throw new Error(`${nm}: qoldiq yetarli emas (Mavjud: ${available})`);
+          }
+        }
+
+        // Eski harakatlarni bekor qilish (belgilash)
+        for (const ref of oldDocRefs) {
+          tx.update(ref, { _deleted: true, deletedAt: nowIso });
+        }
+
+        // Yangi harakat hujjatlari
+        for (const item of items) {
+          if (!item.productId) continue;
+          const product = products.find(p => p.id === item.productId);
+          const { inUnit } = item;
+          const calc = getRowCalc(item);
+          invoiceItems.push({
+            name: product?.name || "Noma'lum", sku: product?.sku || "",
+            quantity: inUnit, price: item.price, discount: item.discount,
+            vatRate: item.vatRate, vatAmount: calc.vatAmt,
+            total: calc.afterDiscount, unit: product?.unit || "шт",
+            costPerUnit: calc.costPerUnit, costTotal: calc.costTotal,
+          });
+          const movDoc = doc(movCol);
+          tx.set(movDoc, {
+            productId: item.productId, productName: product?.name || "Noma'lum",
+            warehouseId, warehouseName,
+            quantityChange: -inUnit, movementType: "StockOut",
+            movementDate: orderDate || nowIso,
+            responsibleUserId: user?.uid, responsibleUserName: currentUserName,
+            orderNumber: editDocId, recipient, buyerType, concept,
+            revenueAccount, expenseAccount, outgoingType,
+            outgoingTypeLabel: outgoingType === "sale" ? "Sotuv" : "Xarajat",
+            saleId: editDocId, unitPrice: item.price, discount: item.discount,
+            vatRate: item.vatRate, totalPrice: calc.afterDiscount,
+            unit: product?.unit || "шт",
+            editedAt: nowIso, editedBy: currentUserName,
+          });
+        }
+
+        // Inventar/mahsulot: net kamayish = yangi so'ralgan - eski qaytarilgan
+        for (const pid of productIds) {
+          const net = (reqByProduct[pid] || 0) - (returnedByProduct[pid] || 0);
+          if (invExists[pid]) {
+            tx.update(invRef[pid], { stock: invStock[pid] - net, updatedAt: nowIso });
+          } else {
+            tx.set(invRef[pid], { id: `${warehouseId}_${pid}`, warehouseId, productId: pid, stock: invStock[pid] - net, updatedAt: nowIso });
+          }
+          if (prodExists[pid]) {
+            tx.update(prodRef[pid], { stock: prodStock[pid] - net, updatedAt: nowIso });
+          }
+        }
+      });
+
       setProcessedInvoice({
         orderNumber: editDocId, recipient, buyerType, concept,
         warehouse: warehouses.find(w => w.id === warehouseId)?.name,
@@ -752,49 +791,92 @@ export default function StockOutPage() {
   const handleCreateInvoice = async () => {
     const saleId = orderNumber;
     try {
-      const invoiceItems: any[] = [];
       const currentUserName = user?.displayName || user?.email || "Noma'lum";
- 
+      const warehouseName = warehouses.find(w => w.id === warehouseId)?.name || "Noma'lum";
+      const nowIso = new Date().toISOString();
+      const invoiceItems: any[] = [];
+
+      // Mahsulot bo'yicha umumiy chiqim (bir xil mahsulot bir necha qatorda bo'lishi mumkin)
+      const reqByProduct: Record<string, number> = {};
       for (const item of items) {
-        const product = products.find(p => p.id === item.productId);
-        const { inUnit } = item;
-        const invId = `${warehouseId}_${item.productId}`;
-        const invRef = tenantDoc(db, companyId, "inventory", invId);
-        const calc = getRowCalc(item);
- 
-        invoiceItems.push({
-          name: product?.name || "Noma'lum", sku: product?.sku || "",
-          quantity: inUnit, price: item.price, discount: item.discount,
-          vatRate: item.vatRate, vatAmount: calc.vatAmt,
-          total: calc.afterDiscount, unit: product?.unit || "шт",
-          costPerUnit: calc.costPerUnit, costTotal: calc.costTotal,
-        });
- 
-        addDocumentNonBlocking(tenantCollection(db, companyId, "stockMovements"), {
-          productId: item.productId, productName: product?.name || "Noma'lum",
-          warehouseId, warehouseName: warehouses.find(w => w.id === warehouseId)?.name || "Noma'lum",
-          quantityChange: -inUnit, movementType: "StockOut",
-          movementDate: orderDate || new Date().toISOString(),
-          responsibleUserId: user?.uid, responsibleUserName: currentUserName,
-          orderNumber: saleId, recipient, buyerType, concept,
-          revenueAccount, expenseAccount, outgoingType,
-          outgoingTypeLabel: outgoingType === "sale" ? "Sotuv" : "Xarajat",
-          saleId, unitPrice: item.price, discount: item.discount,
-          vatRate: item.vatRate, totalPrice: calc.afterDiscount,
-          unit: product?.unit || "шт",
-        });
- 
-        if (product) {
-          updateDocumentNonBlocking(tenantDoc(db, companyId, "products", item.productId), { stock: (product.stock || 0) - inUnit, updatedAt: new Date().toISOString() });
-        }
-        const invSnap = await getDoc(invRef);
-        if (invSnap.exists()) {
-          updateDocumentNonBlocking(invRef, { stock: (invSnap.data().stock || 0) - inUnit, updatedAt: new Date().toISOString() });
-        } else {
-          await setDoc(invRef, { id: invId, warehouseId, productId: item.productId, stock: -inUnit, updatedAt: new Date().toISOString() });
-        }
+        if (!item.productId) continue;
+        reqByProduct[item.productId] = (reqByProduct[item.productId] || 0) + (item.inUnit || 0);
       }
- 
+      const productIds = Object.keys(reqByProduct);
+
+      await runTransaction(db, async (tx) => {
+        // 1) Barcha o'qishlar yozishdan OLDIN
+        const invRef: Record<string, any> = {};
+        const invStock: Record<string, number> = {};
+        const invExists: Record<string, boolean> = {};
+        const prodRef: Record<string, any> = {};
+        const prodStock: Record<string, number> = {};
+        const prodExists: Record<string, boolean> = {};
+        for (const pid of productIds) {
+          const iRef = tenantDoc(db, companyId, "inventory", `${warehouseId}_${pid}`);
+          const iSnap = await tx.get(iRef);
+          invRef[pid] = iRef;
+          invExists[pid] = iSnap.exists();
+          invStock[pid] = iSnap.exists() ? (iSnap.data().stock || 0) : 0;
+          const pRef = tenantDoc(db, companyId, "products", pid);
+          const pSnap = await tx.get(pRef);
+          prodRef[pid] = pRef;
+          prodExists[pid] = pSnap.exists();
+          prodStock[pid] = pSnap.exists() ? (pSnap.data().stock || 0) : 0;
+        }
+
+        // 2) Qoldiqni tekshirish (atomar)
+        for (const pid of productIds) {
+          if ((reqByProduct[pid] || 0) > invStock[pid]) {
+            const nm = products.find(p => p.id === pid)?.name || pid;
+            throw new Error(`${nm}: qoldiq yetarli emas (Mavjud: ${invStock[pid]})`);
+          }
+        }
+
+        // 3) Har bir qator uchun harakat hujjati
+        for (const item of items) {
+          if (!item.productId) continue;
+          const product = products.find(p => p.id === item.productId);
+          const { inUnit } = item;
+          const calc = getRowCalc(item);
+          invoiceItems.push({
+            name: product?.name || "Noma'lum", sku: product?.sku || "",
+            quantity: inUnit, price: item.price, discount: item.discount,
+            vatRate: item.vatRate, vatAmount: calc.vatAmt,
+            total: calc.afterDiscount, unit: product?.unit || "шт",
+            costPerUnit: calc.costPerUnit, costTotal: calc.costTotal,
+          });
+          const movDoc = doc(tenantCollection(db, companyId, "stockMovements"));
+          tx.set(movDoc, {
+            productId: item.productId, productName: product?.name || "Noma'lum",
+            warehouseId, warehouseName,
+            quantityChange: -inUnit, movementType: "StockOut",
+            movementDate: orderDate || nowIso,
+            responsibleUserId: user?.uid, responsibleUserName: currentUserName,
+            orderNumber: saleId, recipient, buyerType, concept,
+            revenueAccount, expenseAccount, outgoingType,
+            outgoingTypeLabel: outgoingType === "sale" ? "Sotuv" : "Xarajat",
+            saleId, unitPrice: item.price, discount: item.discount,
+            vatRate: item.vatRate, totalPrice: calc.afterDiscount,
+            unit: product?.unit || "шт",
+          });
+        }
+
+        // 4) Inventar va mahsulot qoldig'ini mahsulot bo'yicha BIR MARTA kamaytirish
+        for (const pid of productIds) {
+          const req = reqByProduct[pid] || 0;
+          if (req <= 0) continue;
+          if (invExists[pid]) {
+            tx.update(invRef[pid], { stock: invStock[pid] - req, updatedAt: nowIso });
+          } else {
+            tx.set(invRef[pid], { id: `${warehouseId}_${pid}`, warehouseId, productId: pid, stock: invStock[pid] - req, updatedAt: nowIso });
+          }
+          if (prodExists[pid]) {
+            tx.update(prodRef[pid], { stock: prodStock[pid] - req, updatedAt: nowIso });
+          }
+        }
+      });
+
       setProcessedInvoice({
         orderNumber: saleId, recipient, buyerType, concept,
         warehouse: warehouses.find(w => w.id === warehouseId)?.name,
