@@ -391,6 +391,7 @@ export default function InventoryAuditPage() {
               (i as any).productId === productId
           );
 
+          const oldStock = existingInv ? ((existingInv as any).stock || 0) : 0;
           if (existingInv) {
             await updateDocumentNonBlocking(
               tenantDoc(db, companyId, "inventory", existingInv.id),
@@ -402,6 +403,17 @@ export default function InventoryAuditPage() {
               productId,
               stock: actualCount,
             });
+          }
+
+          // Global product.stock ni shu ombordagi o'zgarish (delta) bo'yicha moslashtirish,
+          // shunda u inventar yig'indisi bilan mos qoladi
+          const delta = actualCount - oldStock;
+          const prod = products?.find((p) => p.id === productId);
+          if (delta !== 0 && prod) {
+            await updateDocumentNonBlocking(
+              tenantDoc(db, companyId, "products", productId),
+              { stock: (prod.stock || 0) + delta, updatedAt: new Date().toISOString() }
+            );
           }
         })
       );

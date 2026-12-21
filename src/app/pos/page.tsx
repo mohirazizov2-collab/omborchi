@@ -92,21 +92,34 @@ export default function POSPage() {
     setIsSubmitting(true);
     try {
       await runTransaction(db, async (transaction) => {
-        let totalCalculated = 0;
-
+        // 1) BARCHA O'QISHLAR yozishdan OLDIN (Firestore talabi + ko'p mahsulotli savat)
+        const reads: Array<{ item: any; invRef: any; actualStock: number; prodRef: any; prodStock: number | null }> = [];
         for (const item of cart) {
           const invRef = tenantDoc(db, companyId, "inventory", `${assignedWarehouseId}_${item.id}`);
           const invSnap = await transaction.get(invRef);
-
           if (!invSnap.exists()) throw new Error(`${item.name} omborda topilmadi!`);
-          
-          const actualStock = invSnap.data().stock;
+
+          const actualStock = invSnap.data().stock || 0;
           if (actualStock < item.quantity) {
             throw new Error(`${item.name} uchun qoldiq yetarli emas!`);
           }
 
-          transaction.update(invRef, { stock: actualStock - item.quantity });
-          totalCalculated += (item.price * item.quantity);
+          const prodRef = tenantDoc(db, companyId, "products", item.id);
+          const prodSnap = await transaction.get(prodRef);
+          reads.push({
+            item, invRef, actualStock, prodRef,
+            prodStock: prodSnap.exists() ? (prodSnap.data().stock || 0) : null,
+          });
+        }
+
+        // 2) YOZISHLAR — inventar va mahsulot qoldig'ini birga kamaytirish
+        let totalCalculated = 0;
+        for (const r of reads) {
+          transaction.update(r.invRef, { stock: r.actualStock - r.item.quantity });
+          if (r.prodStock !== null) {
+            transaction.update(r.prodRef, { stock: r.prodStock - r.item.quantity });
+          }
+          totalCalculated += (r.item.price * r.item.quantity);
         }
 
         const saleRef = doc(tenantCollection(db, companyId, "sales"));
