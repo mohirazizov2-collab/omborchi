@@ -1,8 +1,8 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { isFounder } from "@/lib/tenancy";
-import { adminAuth, adminProjectId } from "@/lib/firebase-admin";
+import { companyIdFromAuthEmail, isFounder } from "@/lib/tenancy";
+import { adminAuth, adminDb, adminProjectId } from "@/lib/firebase-admin";
 
 export class AdminApiError extends Error {
   constructor(
@@ -93,13 +93,19 @@ const TOKEN_ERRORS: Record<string, { status: number; code: string; message: stri
    AUTH GUARD
 ========================================================= */
 
-export async function requireSuperAdmin(request: NextRequest) {
+function bearerToken(request: NextRequest | Request) {
   const authorization = request.headers.get("authorization");
-  const token = authorization?.startsWith("Bearer ")
+  return authorization?.startsWith("Bearer ")
     ? authorization.slice("Bearer ".length).trim()
     : "";
+}
 
-  if (!token) {
+async function verifyBearerToken(request: NextRequest | Request) {
+  return verifyToken(bearerToken(request));
+}
+
+async function verifyToken(token: unknown) {
+  if (typeof token !== "string" || !token) {
     throw new AdminApiError("Autentifikatsiya talab qilinadi.", 401, "AUTH_REQUIRED");
   }
 
@@ -126,11 +132,77 @@ export async function requireSuperAdmin(request: NextRequest) {
     );
   }
 
+  return decodedToken;
+}
+
+export async function requireSuperAdmin(request: NextRequest) {
+  const decodedToken = await verifyBearerToken(request);
+
   if (!isFounder(decodedToken.email)) {
     throw new AdminApiError("Bu amal faqat Super Admin uchun.", 403, "FORBIDDEN");
   }
 
   return { uid: decodedToken.uid, email: decodedToken.email ?? "" };
+}
+
+function isFutureTimestamp(value: unknown) {
+  if (!value || typeof value !== "object" || !("toDate" in value)) return false;
+  const date = (value as { toDate: () => Date }).toDate();
+  return !Number.isNaN(date.getTime()) && date.getTime() > Date.now();
+}
+
+/**
+ * Faol korxona xodimi (yoki Super Admin) ekanini tekshiradi.
+ * Firestore rules'dagi isActiveCompanyMember() bilan bir xil mantiq.
+ */
+export async function requireActiveMember(request: NextRequest | Request) {
+  return requireActiveMemberToken(bearerToken(request));
+}
+
+/** Server action'lar uchun: Firebase ID token parametr sifatida keladi. */
+export async function requireSuperAdminToken(idToken: unknown) {
+  const decodedToken = await verifyToken(idToken);
+  if (!isFounder(decodedToken.email)) {
+    throw new AdminApiError("Bu amal faqat Super Admin uchun.", 403, "FORBIDDEN");
+  }
+  return { uid: decodedToken.uid };
+}
+
+export async function requireActiveMemberToken(idToken: unknown) {
+  const decodedToken = await verifyToken(idToken);
+
+  if (isFounder(decodedToken.email)) {
+    return { uid: decodedToken.uid, companyId: null as string | null, isSuperAdmin: true };
+  }
+
+  const companyId = companyIdFromAuthEmail(decodedToken.email);
+  if (!companyId) {
+    throw new AdminApiError("Akkaunt hech bir korxonaga biriktirilmagan.", 403, "FORBIDDEN");
+  }
+
+  const companyRef = adminDb.collection("companies").doc(companyId);
+  const [company, member] = await Promise.all([
+    companyRef.get(),
+    companyRef.collection("users").doc(decodedToken.uid).get(),
+  ]);
+
+  const companyData = company.data();
+  const memberData = member.data();
+  const companyActive =
+    !!companyData &&
+    (companyData.companyStatus === undefined || companyData.companyStatus === "active") &&
+    ["active", "trial"].includes(String(companyData.subscriptionStatus)) &&
+    (isFutureTimestamp(companyData.subscriptionEndsAt) || isFutureTimestamp(companyData.expires_at));
+
+  if (!memberData || memberData.status === "inactive" || !companyActive) {
+    throw new AdminApiError(
+      "Korxona obunasi yoki akkaunt faol emas.",
+      403,
+      "FORBIDDEN"
+    );
+  }
+
+  return { uid: decodedToken.uid, companyId, isSuperAdmin: false };
 }
 
 /* =========================================================

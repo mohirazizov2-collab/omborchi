@@ -1,6 +1,8 @@
 
 'use server';
 
+import { requireSuperAdminToken } from '@/lib/admin-api';
+
 /**
  * @fileOverview A Genkit flow that generates PostgreSQL SQL schema and Prisma schema based on application requirements.
  *
@@ -23,7 +25,11 @@ const GenerateDatabaseSchemaOutputSchema = z.object({
 });
 export type GenerateDatabaseSchemaOutput = z.infer<typeof GenerateDatabaseSchemaOutputSchema>;
 
-export async function generateDatabaseSchema(input: GenerateDatabaseSchemaInput): Promise<GenerateDatabaseSchemaOutput> {
+export async function generateDatabaseSchema(
+  input: GenerateDatabaseSchemaInput,
+  idToken: string
+): Promise<GenerateDatabaseSchemaOutput> {
+  await requireSuperAdminToken(idToken);
   return generateDatabaseSchemaFlow(input);
 }
 

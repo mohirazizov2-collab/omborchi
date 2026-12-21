@@ -369,6 +369,8 @@ export default function ReportsPage() {
     if (!products) return;
     setIsAiLoading(true);
     try {
+      const idToken = await user?.getIdToken();
+      if (!idToken) throw new Error("Tizimga qayta kiring.");
       const result = await analyzeReports({
         stats: {
           totalValue:     totalInventoryValue,
@@ -377,14 +379,14 @@ export default function ReportsPage() {
           lowStockCount:  productStats.filter(p => p.riskLevel !== "ok").length,
         },
         topProducts: topSelling.map(p => ({ name: p.name, stock: p.stock, price: p.salePrice })),
-      });
+      }, idToken);
       setAiResult(result);
     } catch {
       toast({ variant: "destructive", title: "AI Xatolik", description: "Tahlil qilishda xatolik yuz berdi." });
     } finally {
       setIsAiLoading(false);
     }
-  }, [products, totalInventoryValue, warehouses, productStats, topSelling, toast]);
+  }, [user, products, totalInventoryValue, warehouses, productStats, topSelling, toast]);
 
   // ══════════════════════════════════════════════════════════════
   //  EXCEL EKSPORT

@@ -10,7 +10,8 @@ import {
   Barcode, Wallet, Trash2, PackageSearch
 } from "lucide-react";
 import { useCollection, useFirestore, useUser, useMemoFirebase } from "@/firebase";
-import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { tenantCollection, tenantDoc } from "@/lib/tenancy";
 import { useToast } from "@/hooks/use-toast";
 import { useScanner } from "@/hooks/use-scanner";
 import { cn } from "@/lib/utils";
@@ -18,17 +19,17 @@ import { cn } from "@/lib/utils";
 export default function POSPage() {
   const { toast } = useToast();
   const db = useFirestore();
-  const { user, assignedWarehouseId } = useUser(); 
+  const { user, assignedWarehouseId, companyId } = useUser();
   
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<any[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // 1. Ma'lumotlarni yuklash
-  const productsQuery = useMemoFirebase(() => db ? collection(db, "products") : null, [db]);
+  const productsQuery = useMemoFirebase(() => db ? tenantCollection(db, companyId, "products") : null, [db, companyId]);
   const { data: products } = useCollection(productsQuery);
 
-  const inventoryQuery = useMemoFirebase(() => db ? collection(db, "inventory") : null, [db]);
+  const inventoryQuery = useMemoFirebase(() => db ? tenantCollection(db, companyId, "inventory") : null, [db, companyId]);
   const { data: inventory } = useCollection(inventoryQuery);
 
   // 2. Savatga qo'shish mantiqi
@@ -94,7 +95,7 @@ export default function POSPage() {
         let totalCalculated = 0;
 
         for (const item of cart) {
-          const invRef = doc(db, "inventory", `${assignedWarehouseId}_${item.id}`);
+          const invRef = tenantDoc(db, companyId, "inventory", `${assignedWarehouseId}_${item.id}`);
           const invSnap = await transaction.get(invRef);
 
           if (!invSnap.exists()) throw new Error(`${item.name} omborda topilmadi!`);
@@ -108,7 +109,7 @@ export default function POSPage() {
           totalCalculated += (item.price * item.quantity);
         }
 
-        const saleRef = doc(collection(db, "sales"));
+        const saleRef = doc(tenantCollection(db, companyId, "sales"));
         transaction.set(saleRef, {
           items: cart,
           totalAmount: totalCalculated,

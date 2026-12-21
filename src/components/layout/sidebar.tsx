@@ -63,7 +63,6 @@ export function OmniSidebar() {
     { name: "Sotuvlar", href: "/sales", icon: ShoppingCart },
     { name: "Inventarizatsiya", href: "/inventory-audit", icon: ClipboardList },
     { name: "Chiqim", href: "/stock-out", icon: FileOutput },
-    { name: "Nakladnoy", href: "/nakladnoy", icon: FileText },
     { name: "Tovarlar", href: "/products", icon: Package },
     { name: "Statistika", href: "/reports", icon: BarChart3 },
     { name: "Kirim tarixi", href: "/history", icon: History },

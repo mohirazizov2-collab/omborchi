@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
+import { getAuth } from 'firebase/auth';
 
 interface Message {
   role: 'user' | 'model';
@@ -62,12 +63,20 @@ export function ChatAssistant() {
     setIsLoading(true);
 
     try {
+      const idToken = await getAuth().currentUser?.getIdToken();
+      if (!idToken) {
+        throw new Error("AI yordamchidan foydalanish uchun tizimga kiring.");
+      }
+
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           message: text,
-          history: messages.filter(m => !m.isError).map(m => ({ role: m.role, content: m.content }))
+          history: messages.filter(m => !m.isError).slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }))
         })
       });
 

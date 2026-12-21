@@ -1,17 +1,27 @@
 import { chatWithAI } from "@/ai/flows/chat-flow";
 import { z } from "zod";
+import { apiErrorResponse, requireActiveMember } from "@/lib/admin-api";
+
+export const runtime = "nodejs";
 
 const ChatRequestSchema = z.object({
-  message: z.string().trim().min(1, "Xabar matni majburiy."),
+  message: z.string().trim().min(1, "Xabar matni majburiy.").max(2000, "Xabar juda uzun (2000 belgidan oshmasin)."),
   history: z.array(
     z.object({
       role: z.enum(["user", "model"]),
-      content: z.string(),
+      content: z.string().max(4000),
     })
-  ).optional(),
+  ).max(40).optional(),
 });
 
 export async function POST(req: Request) {
+  let member: Awaited<ReturnType<typeof requireActiveMember>>;
+  try {
+    member = await requireActiveMember(req);
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -38,7 +48,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    return Response.json(await chatWithAI(parsed.data));
+    return Response.json(await chatWithAI(parsed.data, member.companyId));
   } catch (error) {
     console.error("AI chat request failed:", error);
     const message = error instanceof Error ? error.message : "";

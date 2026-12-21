@@ -16,6 +16,14 @@ service cloud.firestore {
         && request.auth.token.email == 'f2472839@gmail.com';
     }
 
+    // Eski (korxonasiz) tizim foydalanuvchisi: global /users/{uid} hujjati bor.
+    // Korxona xodimlari bu hujjatni yarata olmaydi (create faqat Super Admin),
+    // shuning uchun ular root kolleksiyalarga kira olmaydi.
+    function isLegacyUser() {
+      return isSuperAdmin()
+        || (hasAuth() && exists(/databases/$(database)/documents/users/$(request.auth.uid)));
+    }
+
     // Kompaniya xodimi: companies/{id}/users/{uid} hujjati mavjud
     function isCompanyMember(companyId) {
       return hasAuth()
@@ -254,9 +262,11 @@ service cloud.firestore {
     // ============================================================
 
     match /users/{userId} {
-      allow read: if hasAuth();
+      allow read: if isLegacyUser() || (hasAuth() && request.auth.uid == userId);
       allow create: if isSuperAdmin();
-      allow update: if isSuperAdmin() || request.auth.uid == userId;
+      allow update: if isSuperAdmin()
+        || (hasAuth() && request.auth.uid == userId
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'permissions', 'companyId', 'status']));
       allow delete: if isSuperAdmin();
     }
 
@@ -265,102 +275,102 @@ service cloud.firestore {
     // ============================================================
 
     match /products/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /categories/{docId} {
-      allow read: if hasAuth();
+      allow read: if isLegacyUser();
       allow write: if isSuperAdmin();
     }
 
     match /recipes/{docId} {
-      allow read: if hasAuth();
+      allow read: if isLegacyUser();
       allow write: if isSuperAdmin();
     }
 
     match /warehouses/{docId} {
-      allow read: if hasAuth();
+      allow read: if isLegacyUser();
       allow write: if isSuperAdmin();
     }
 
     match /inventory/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /inventory-audit/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /stockMovements/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /stock-in/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /stock-out/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /transfers/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /production/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /sales/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /expenses/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /cash/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /employees/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /staff/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /reports/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /history/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /auditLogs/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /settings/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /counters/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /profile/{userId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /chats/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     match /messages/{docId} {
-      allow read, write: if hasAuth();
+      allow read, write: if isLegacyUser();
     }
 
     // ============================================================

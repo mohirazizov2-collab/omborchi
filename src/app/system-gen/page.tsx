@@ -28,6 +28,7 @@ import { generateDatabaseSchema } from "@/ai/flows/generate-database-schema";
 import { generateBackendProjectStructure } from "@/ai/flows/generate-backend-project-structure";
 import { generateBackendApiBoilerplate } from "@/ai/flows/generate-backend-api-boilerplate";
 import { useLanguage } from "@/lib/i18n/context";
+import { getAuth } from "firebase/auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -56,14 +57,17 @@ export default function SystemGenPage() {
     setResults(null);
     
     try {
+      const idToken = await getAuth().currentUser?.getIdToken();
+      if (!idToken) throw new Error("Tizimga qayta kiring.");
+
       setActiveStep("Bazani loyihalash...");
-      const dbSchema = await generateDatabaseSchema({ requirements });
+      const dbSchema = await generateDatabaseSchema({ requirements }, idToken);
       
       setActiveStep("Loyiha tuzilmasini qurish...");
-      const structure = await generateBackendProjectStructure({ projectName: "OmniStock" });
+      const structure = await generateBackendProjectStructure({ projectName: "OmniStock" }, idToken);
       
       setActiveStep("API-larni generatsiya qilish...");
-      const api = await generateBackendApiBoilerplate({});
+      const api = await generateBackendApiBoilerplate({}, idToken);
 
       setResults({
         db: dbSchema,
