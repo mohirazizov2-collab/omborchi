@@ -3,29 +3,37 @@ import "server-only";
 import { applicationDefault, cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { firebaseConfig } from "@/firebase/config";
 
 function readEnv(name: string): string | undefined {
   const value = process.env[name]?.trim();
   return value ? value : undefined;
 }
 
-const projectId =
-  readEnv("FIREBASE_ADMIN_PROJECT_ID") ??
-  readEnv("GCLOUD_PROJECT") ??
-  readEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-
-if (!projectId) {
-  throw new Error(
-    "Firebase Admin project ID sozlanmagan. FIREBASE_ADMIN_PROJECT_ID ni server env'ga qo‘shing."
-  );
+function readBase64Env(name: string): string | undefined {
+  const value = readEnv(name);
+  return value ? Buffer.from(value, "base64").toString("utf8").trim() || undefined : undefined;
 }
 
-const clientEmail = readEnv("FIREBASE_ADMIN_CLIENT_EMAIL");
-const rawPrivateKey = readEnv("FIREBASE_ADMIN_PRIVATE_KEY");
+// Env nomlari: FIREBASE_ADMIN_* (App Hosting / lokal) yoki FIREBASE_* (Vercel sozlamalari).
+// Project ID topilmasa, klient konfiguratsiyasidagi (ochiq) ID ishlatiladi — build yiqilmaydi.
+const projectId =
+  readEnv("FIREBASE_ADMIN_PROJECT_ID") ??
+  readEnv("FIREBASE_PROJECT_ID") ??
+  readEnv("GCLOUD_PROJECT") ??
+  readEnv("NEXT_PUBLIC_FIREBASE_PROJECT_ID") ??
+  firebaseConfig.projectId;
+
+const clientEmail =
+  readEnv("FIREBASE_ADMIN_CLIENT_EMAIL") ?? readEnv("FIREBASE_CLIENT_EMAIL");
+const rawPrivateKey =
+  readEnv("FIREBASE_ADMIN_PRIVATE_KEY") ??
+  readEnv("FIREBASE_PRIVATE_KEY") ??
+  readBase64Env("FIREBASE_PRIVATE_KEY_BASE64");
 
 if (Boolean(clientEmail) !== Boolean(rawPrivateKey)) {
   throw new Error(
-    "FIREBASE_ADMIN_CLIENT_EMAIL va FIREBASE_ADMIN_PRIVATE_KEY birga berilishi kerak."
+    "Firebase Admin: client email va private key birga berilishi kerak."
   );
 }
 
