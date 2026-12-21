@@ -7,8 +7,13 @@ runConfig:
   minInstances: 0
   memoryPerInstance: 512Mi
 
-env:
-  - name: GOOGLE_GENAI_API_KEY
-    value: "AIzaSyC9G1AR3Cvf1oy_8wltCTytiqRCzFg5Y_4"
-  - name: GEMINI_API_KEY
-    value: "AIzaSyC9G1AR3Cvf1oy_8wltCTytiqRCzFg5Y_4"
+# DIQQAT: API kalitlarni bu faylga ochiq yozmang — repo public.
+# Kalitlarni Cloud Secret Manager orqali bering:
+#   firebase apphosting:secrets:set TOKENROUTER_API_KEY
+# so'ng quyidagi blokni yoqing:
+#
+# env:
+#   - name: TOKENROUTER_API_KEY
+#     secret: TOKENROUTER_API_KEY
+#   - name: TOKENROUTER_MODEL
+#     value: gpt-4o-mini

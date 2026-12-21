@@ -1,5 +1,7 @@
 
 'use server';
+
+import { requireActiveMemberToken } from '@/lib/admin-api';
 /**
  * @fileOverview Hisobotlarni tahlil qilish uchun Genkit flow.
  */
@@ -31,7 +33,11 @@ const AnalyzeReportsOutputSchema = z.object({
 
 export type AnalyzeReportsOutput = z.infer<typeof AnalyzeReportsOutputSchema>;
 
-export async function analyzeReports(input: AnalyzeReportsInput): Promise<AnalyzeReportsOutput> {
+export async function analyzeReports(
+  input: AnalyzeReportsInput,
+  idToken: string
+): Promise<AnalyzeReportsOutput> {
+  await requireActiveMemberToken(idToken);
   return analyzeReportsFlow(input);
 }
 

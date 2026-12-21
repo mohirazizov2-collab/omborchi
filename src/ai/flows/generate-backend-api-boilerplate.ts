@@ -1,5 +1,7 @@
 
 'use server';
+
+import { requireSuperAdminToken } from '@/lib/admin-api';
 /**
  * @fileOverview A Genkit flow for generating backend API boilerplate code, including API endpoint lists and NestJS controller/service examples for OmniStock.
  *
@@ -88,8 +90,10 @@ Assume the existence of 'PrismaService' and appropriate DTOs (e.g., 'CreateWareh
 });
 
 export async function generateBackendApiBoilerplate(
-  input: GenerateBackendAPIBoilerplateInput
+  input: GenerateBackendAPIBoilerplateInput,
+  idToken: string
 ): Promise<GenerateBackendAPIBoilerplateOutput> {
+  await requireSuperAdminToken(idToken);
   return generateBackendApiBoilerplateFlow(input);
 }
 

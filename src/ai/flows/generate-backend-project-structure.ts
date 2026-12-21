@@ -1,5 +1,7 @@
 
 'use server';
+
+import { requireSuperAdminToken } from '@/lib/admin-api';
 /**
  * @fileOverview A Genkit flow for generating a recommended NestJS backend project structure.
  *
@@ -29,8 +31,10 @@ export type GenerateBackendProjectStructureOutput = z.infer<
 >;
 
 export async function generateBackendProjectStructure(
-  input: GenerateBackendProjectStructureInput
+  input: GenerateBackendProjectStructureInput,
+  idToken: string
 ): Promise<GenerateBackendProjectStructureOutput> {
+  await requireSuperAdminToken(idToken);
   return generateBackendProjectStructureFlow(input);
 }
 

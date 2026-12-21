@@ -93,7 +93,6 @@ export function companyModuleForPath(pathname: string): CompanyModule | null {
     "/system-gen": "settings",
     "/admin": "users",
     "/profile": "profile",
-    "/nakladnoy": "stockOut",
   };
   return exact[pathname]
     ?? Object.entries(exact)
