@@ -22,7 +22,6 @@
  * Firebase ochiq (public) sozlamalari .env.local dan o'qiladi.
  */
 
-import { readFileSync } from "node:fs";
 import { initializeApp } from "firebase/app";
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import {
@@ -32,40 +31,23 @@ import {
   writeBatch,
 } from "firebase/firestore";
 
-// .env.local dan NEXT_PUBLIC_* kalitlarni yuklash (dotenv kerak emas)
-function loadEnvLocal(path) {
-  try {
-    const txt = readFileSync(path, "utf8");
-    for (const line of txt.split(/\r?\n/)) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && process.env[m[1]] === undefined) {
-        process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
-      }
-    }
-  } catch {
-    /* .env.local bo'lmasa, env'dan olinadi */
-  }
-}
-loadEnvLocal(".env.local");
-
 const APPLY = process.argv.includes("--apply");
 
+// Dastur ishlatadigan to'g'ri client config (src/firebase/config.ts bilan bir xil).
+// Bu qiymatlar maxfiy emas — ular saytning JS to'plamida ham ochiq.
+// (.env.local dagi eski kalitga tayanmaymiz.)
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  projectId: "studio-4209846898-d5885",
+  appId: "1:619088904904:web:aa308ecfe1fbbfcb551bfd",
+  apiKey: "AIzaSyBU9fDCniS_vKWht2yg2wZ5-cfJg1-lPrY",
+  authDomain: "studio-4209846898-d5885.firebaseapp.com",
+  storageBucket: "studio-4209846898-d5885.appspot.com",
+  messagingSenderId: "619088904904",
 };
 
 const email = process.env.FB_EMAIL;
 const password = process.env.FB_PASSWORD;
 
-if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
-  console.error("❌ Firebase ochiq sozlamalari topilmadi (.env.local yoki NEXT_PUBLIC_* env).");
-  process.exit(1);
-}
 if (!email || !password) {
   console.error("❌ FB_EMAIL va FB_PASSWORD env o'zgaruvchilari kerak (super admin login).");
   process.exit(1);
