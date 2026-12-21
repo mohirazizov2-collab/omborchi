@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   collection, getDocs, addDoc, query, where,
-  orderBy, limit, serverTimestamp, doc, updateDoc,
+  orderBy, limit, serverTimestamp, doc, updateDoc, setDoc,
   increment, Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -376,9 +376,30 @@ export default function CashPage() {
         createdAt: serverTimestamp(),
       };
       const ref = await addDoc(tenantCollection(db, companyId, "sales"), saleData);
+      const whId = activeWh?.id;
       await Promise.all(cart.map(async (i) => {
         const stock = getEffectiveStock(i);
-        if (stock < 9999) await updateDoc(tenantDoc(db, companyId, "products", i.id), { stock: increment(-i.quantity) });
+        if (stock < 9999) {
+          // Global product.stock
+          await updateDoc(tenantDoc(db, companyId, "products", i.id), { stock: increment(-i.quantity) });
+          // Omborga oid inventory — mavjud hujjatni (ombor+mahsulot) topib kamaytirish
+          if (whId) {
+            const invSnap = await getDocs(query(
+              tenantCollection(db, companyId, "inventory"),
+              where("warehouseId", "==", whId),
+              where("productId", "==", i.id),
+            ));
+            if (!invSnap.empty) {
+              await updateDoc(invSnap.docs[0].ref, { stock: increment(-i.quantity), updatedAt: new Date().toISOString() });
+            } else {
+              // Standart ID sxemasi bilan yaratish (manfiy bo'lmasin)
+              await setDoc(tenantDoc(db, companyId, "inventory", `${whId}_${i.id}`), {
+                id: `${whId}_${i.id}`, warehouseId: whId, productId: i.id,
+                stock: Math.max(0, stock - i.quantity), updatedAt: new Date().toISOString(),
+              });
+            }
+          }
+        }
       }));
       const completedSale = { id: ref.id, ...saleData };
       setLastSale(completedSale as any);
