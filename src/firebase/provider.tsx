@@ -22,6 +22,7 @@ interface UserAuthState {
   assignedWarehouseId: string | null;
   companyId: string | null;
   subscriptionExpired: boolean;
+  subscriptionChecked: boolean;
   isUserLoading: boolean;
   userError: Error | null;
 }
@@ -36,6 +37,7 @@ export interface FirebaseContextState {
   assignedWarehouseId: string | null;
   companyId: string | null;
   subscriptionExpired: boolean;
+  subscriptionChecked: boolean;
   isUserLoading: boolean;
   userError: Error | null;
 }
@@ -49,6 +51,7 @@ export interface FirebaseServicesAndUser {
   assignedWarehouseId: string | null;
   companyId: string | null;
   subscriptionExpired: boolean;
+  subscriptionChecked: boolean;
   isUserLoading: boolean;
   userError: Error | null;
 }
@@ -59,6 +62,7 @@ export interface UserHookResult {
   assignedWarehouseId: string | null;
   companyId: string | null;
   subscriptionExpired: boolean;
+  subscriptionChecked: boolean;
   isUserLoading: boolean;
   userError: Error | null;
 }
@@ -79,13 +83,14 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     assignedWarehouseId: null,
     companyId: null,
     subscriptionExpired: false,
+    subscriptionChecked: false,
     isUserLoading: true,
     userError: null,
   });
 
   useEffect(() => {
     if (!auth) {
-      setUserAuthState(prev => ({ ...prev, isUserLoading: false }));
+      setUserAuthState(prev => ({ ...prev, isUserLoading: false, subscriptionChecked: true }));
       return;
     }
 
@@ -107,14 +112,16 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
           const isPermanentAdmin = firebaseUser.email === PERMANENT_SUPER_ADMIN;
           const authenticatedCompanyId = isPermanentAdmin ? null : companyIdFromAuthEmail(firebaseUser.email);
           
-          setUserAuthState({ 
-            user: firebaseUser, 
-            role: isPermanentAdmin ? "Super Admin" : "Omborchi", 
+          setUserAuthState({
+            user: firebaseUser,
+            role: isPermanentAdmin ? "Super Admin" : "Omborchi",
             assignedWarehouseId: null,
             companyId: authenticatedCompanyId,
             subscriptionExpired: !!authenticatedCompanyId,
-            isUserLoading: false, 
-            userError: null 
+            // Korxona foydalanuvchisi uchun obuna hali tekshirilmagan (company doc o'qilgach true bo'ladi)
+            subscriptionChecked: !authenticatedCompanyId,
+            isUserLoading: false,
+            userError: null
           });
 
           // Real-time role and warehouse syncing
@@ -130,6 +137,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
                   "Kompaniya foydalanuvchi profili topilmadi. Super Admin profilni tiklashi kerak."
                 ),
                 subscriptionExpired: !!authenticatedCompanyId,
+                subscriptionChecked: true,
               }));
               return;
             }
@@ -150,6 +158,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
               setUserAuthState(prev => ({
                 ...prev,
                 subscriptionExpired: true,
+                subscriptionChecked: true,
                 userError: new Error("Hisobingiz o‘chirib qo‘yilgan. Super Admin bilan bog‘laning."),
               }));
               return;
@@ -195,13 +204,14 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
                   setUserAuthState(prev => ({
                     ...prev,
                     subscriptionExpired: expired,
+                    subscriptionChecked: true,
                     userError: companyData?.companyStatus === "inactive"
                       ? new Error("Kompaniya o‘chirib qo‘yilgan. Super Admin bilan bog‘laning.")
                       : null,
                   }));
                 },
                 (error) => {
-                  setUserAuthState(prev => ({ ...prev, userError: error }));
+                  setUserAuthState(prev => ({ ...prev, userError: error, subscriptionChecked: true }));
                 }
               );
             }
@@ -212,14 +222,15 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
               ...prev,
               userError: error,
               subscriptionExpired: !!authenticatedCompanyId,
+              subscriptionChecked: true,
             }));
           });
         } else {
-          setUserAuthState({ user: null, role: null, assignedWarehouseId: null, companyId: null, subscriptionExpired: false, isUserLoading: false, userError: null });
+          setUserAuthState({ user: null, role: null, assignedWarehouseId: null, companyId: null, subscriptionExpired: false, subscriptionChecked: true, isUserLoading: false, userError: null });
         }
       },
       (error) => {
-        setUserAuthState({ user: null, role: null, assignedWarehouseId: null, companyId: null, subscriptionExpired: false, isUserLoading: false, userError: error });
+        setUserAuthState({ user: null, role: null, assignedWarehouseId: null, companyId: null, subscriptionExpired: false, subscriptionChecked: true, isUserLoading: false, userError: error });
       }
     );
     return () => {
@@ -243,6 +254,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       assignedWarehouseId: userAuthState.assignedWarehouseId,
       companyId: userAuthState.companyId,
       subscriptionExpired: userAuthState.subscriptionExpired,
+      subscriptionChecked: userAuthState.subscriptionChecked,
       isUserLoading: userAuthState.isUserLoading,
       userError: userAuthState.userError,
     };
@@ -273,6 +285,7 @@ export const useFirebase = (): FirebaseServicesAndUser => {
     assignedWarehouseId: context.assignedWarehouseId,
     companyId: context.companyId,
     subscriptionExpired: context.subscriptionExpired,
+    subscriptionChecked: context.subscriptionChecked,
     isUserLoading: context.isUserLoading,
     userError: context.userError,
   };
@@ -290,8 +303,8 @@ export function useMemoFirebase<T>(factory: () => T, deps: DependencyList): T & 
 }
 
 export const useUser = (): UserHookResult => {
-  const { user, role, assignedWarehouseId, companyId, subscriptionExpired, isUserLoading, userError } = useFirebase();
-  return { user, role, assignedWarehouseId, companyId, subscriptionExpired, isUserLoading, userError };
+  const { user, role, assignedWarehouseId, companyId, subscriptionExpired, subscriptionChecked, isUserLoading, userError } = useFirebase();
+  return { user, role, assignedWarehouseId, companyId, subscriptionExpired, subscriptionChecked, isUserLoading, userError };
 };
 
 function toDateSafe(value: any): Date | null {
@@ -302,18 +315,31 @@ function toDateSafe(value: any): Date | null {
 }
 
 export function SubscriptionGate({ children }: { children: ReactNode }) {
-  const { user, companyId, subscriptionExpired, isUserLoading } = useFirebase();
+  const { user, companyId, subscriptionExpired, subscriptionChecked, isUserLoading } = useFirebase();
   const pathname = usePathname();
   const router = useRouter();
 
+  // Korxona foydalanuvchisi uchun obuna holati hali o'qilmagan bo'lsa — "tekshirilyapti"
+  const checking = !!companyId && !subscriptionChecked;
+
   useEffect(() => {
-    if (!isUserLoading && user && companyId && subscriptionExpired && pathname !== "/subscription-required") {
+    if (isUserLoading || checking) return;
+    if (user && companyId && subscriptionExpired && pathname !== "/subscription-required") {
       router.replace("/subscription-required");
     }
-    if (!isUserLoading && user && companyId && !subscriptionExpired && pathname === "/subscription-required") {
+    if (user && companyId && !subscriptionExpired && pathname === "/subscription-required") {
       router.replace("/");
     }
-  }, [companyId, isUserLoading, pathname, router, subscriptionExpired, user]);
+  }, [checking, companyId, isUserLoading, pathname, router, subscriptionExpired, user]);
+
+  // Obuna aniqlanmaguncha spinner — "Obuna faol emas" sahifasi chaqnab o'tmasligi uchun
+  if (checking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-10 h-10 border-[3px] border-primary/20 border-t-primary rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   if (companyId && subscriptionExpired && pathname !== "/subscription-required") return null;
   return <>{children}</>;
