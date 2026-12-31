@@ -15,6 +15,7 @@ import {
   validateUsername,
 } from "@/lib/admin-api";
 import { companyAuthEmail, companyIdFromAuthEmail } from "@/lib/tenancy";
+import { defaultCompanyPermissions } from "@/lib/company-permissions";
 
 export const runtime = "nodejs";
 
@@ -146,6 +147,7 @@ export async function PATCH(
           phone,
           position,
           role,
+          permissions: defaultCompanyPermissions(role),
           updatedAt: FieldValue.serverTimestamp(),
         });
       } catch (error) {

@@ -55,8 +55,11 @@ service cloud.firestore {
     function hasModulePermission(companyId, moduleName) {
       let member = get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data;
       return isActiveCompanyMember(companyId)
-        && ('permissions' in member)
-        && member.permissions.get(moduleName, false) == true;
+        && (
+          // Admin (korxona egasi) doim to'liq ruxsatga ega — permissions xaritasi bo'lmasa ham
+          member.get('role', '') == 'Admin'
+          || (('permissions' in member) && member.permissions.get(moduleName, false) == true)
+        );
     }
 
     function hasExplicitModulePermission(companyId, moduleName) {

@@ -15,6 +15,7 @@ import {
   validateUsername,
 } from "@/lib/admin-api";
 import { companyAuthEmail } from "@/lib/tenancy";
+import { defaultCompanyPermissions } from "@/lib/company-permissions";
 
 export const runtime = "nodejs";
 
@@ -107,6 +108,7 @@ export async function POST(
       phone,
       position,
       role,
+      permissions: defaultCompanyPermissions(role),
       status: body.status === "inactive" ? "inactive" : "active",
       hasLogin: true,
       createdAt: FieldValue.serverTimestamp(),

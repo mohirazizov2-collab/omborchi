@@ -13,6 +13,7 @@ import {
   validateUsername,
 } from "@/lib/admin-api";
 import { companyAuthEmail } from "@/lib/tenancy";
+import { defaultCompanyPermissions } from "@/lib/company-permissions";
 
 export const runtime = "nodejs";
 
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest) {
       companyId,
       status: "active",
       hasLogin: true,
+      permissions: defaultCompanyPermissions("Admin"),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
