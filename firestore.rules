@@ -52,21 +52,48 @@ service cloud.firestore {
         && isActiveCompany(companyId);
     }
 
+    // Har bir rol uchun ruxsat etilgan modullar
+    // (src/lib/company-permissions.ts dagi ROLE_MODULES bilan bir xil).
+    // Ruxsat ILK NAVBATDA rol asosida beriladi — chunki user hujjatidagi `role`
+    // doim to'g'ri, `permissions` xaritasi esa turli UI yo'llarida har xil
+    // formatda yoziladi. Agar aniq boolean `permissions` xaritasi bo'lsa, u ham
+    // qo'shimcha ruxsat sifatida hisobga olinadi.
+    function roleModules(role) {
+      return (role == 'Admin' || role == 'Menejer')
+          ? ['dashboard','sales','cash','stockIn','stockOut','products','warehouses','inventoryAudit','transfers','recipes','production','expenses','employees','reports','history','users','settings','profile']
+        : role == 'Sotuvchi'
+          ? ['dashboard','sales','stockOut','products','reports','history','profile']
+        : role == "Ombor boshlig'i"
+          ? ['dashboard','stockIn','stockOut','products','warehouses','inventoryAudit','transfers','production','history','profile']
+        : role == 'Omborchi'
+          ? ['dashboard','stockIn','stockOut','products','warehouses','history','profile']
+        : role == 'Hisobchi'
+          ? ['dashboard','sales','cash','expenses','employees','reports','history','profile']
+        : role == 'Kassir'
+          ? ['dashboard','sales','cash','products','profile']
+        : ['dashboard','profile'];
+    }
+
     function hasModulePermission(companyId, moduleName) {
       let member = get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data;
+      let role = member.get('role', '');
       return isActiveCompanyMember(companyId)
         && (
-          // Admin (korxona egasi) doim to'liq ruxsatga ega — permissions xaritasi bo'lmasa ham
-          member.get('role', '') == 'Admin'
+          role == 'Admin'
+          || moduleName in roleModules(role)
           || (('permissions' in member) && member.permissions.get(moduleName, false) == true)
         );
     }
 
     function hasExplicitModulePermission(companyId, moduleName) {
       let member = get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data;
+      let role = member.get('role', '');
       return isActiveCompanyMember(companyId)
-        && ('permissions' in member)
-        && member.permissions.get(moduleName, false) == true;
+        && (
+          role == 'Admin'
+          || moduleName in roleModules(role)
+          || (('permissions' in member) && member.permissions.get(moduleName, false) == true)
+        );
     }
 
     function canAccessCompanyCollection(companyId, collectionName) {
